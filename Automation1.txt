@@ -1,0 +1,107 @@
+Sub Read_OPUS_Find_CMC_Fixed_Optimized()
+
+    Dim ie As Object, doc As Object, iframeDoc As Object, iframe As Object
+    Dim inputElem As Object, btnRetrieve As Object
+    Dim bookingNo As String
+    Dim lastRow As Long, i As Long
+
+    lastRow = Cells(Rows.Count, "A").End(xlUp).Row
+
+    Set ie = CreateObject("InternetExplorer.Application")
+    ie.Visible = True
+
+    ie.navigate "https://dummy-url.com/mainpage"
+    WaitReady ie
+
+    ie.navigate "https://dummy-url.com/bookingPage"
+    WaitReady ie
+
+    Set doc = ie.document
+
+    Set iframe = WaitForElement(doc, "frameID", 10)
+    If iframe Is Nothing Then
+        MsgBox "IFRAME NOT FOUND"
+        Exit Sub
+    End If
+
+    Set iframeDoc = iframe.contentWindow.document
+
+    For i = 1 To lastRow
+
+        bookingNo = Trim(Cells(i, "A").Value)
+        If bookingNo = "" Then GoTo NextI
+
+        Set inputElem = WaitForElement(iframeDoc, "bookingInput", 5)
+        Set btnRetrieve = WaitForElement(iframeDoc, "retrieveButton", 5)
+
+        If inputElem Is Nothing Or btnRetrieve Is Nothing Then
+            Cells(i, "B").Value = "INPUT NOT FOUND"
+            GoTo NextI
+        End If
+
+        inputElem.Value = bookingNo
+        inputElem.FireEvent "onchange"
+        btnRetrieve.Click
+
+        WaitReady ie
+        Application.Wait Now + TimeValue("0:00:01")
+
+        Set iframeDoc = iframe.contentWindow.document
+
+        Dim tr As Object, td As Object, cmcRow As Object
+        Dim found As Boolean: found = False
+
+        For Each tr In iframeDoc.getElementsByTagName("tr")
+            If tr.className Like "*DataRow*" Then
+                For Each td In tr.getElementsByTagName("td")
+                    If UCase(Trim(td.innerText)) = "CMC" Then
+                        Set cmcRow = tr
+                        found = True
+                        Exit For
+                    End If
+                Next td
+                If found Then Exit For
+            End If
+        Next tr
+
+        If found Then
+            Dim col As Long: col = 2
+            For Each td In cmcRow.getElementsByTagName("td")
+                Cells(i, col).Value = Trim(td.innerText)
+                col = col + 1
+            Next td
+        Else
+            Cells(i, 6).Value = "NO"
+        End If
+
+NextI:
+    Next i
+
+    ie.Quit
+    Set ie = Nothing
+
+    MsgBox "Completed (Optimized)!"
+End Sub
+
+Function WaitForElement(doc As Object, elemID As String, sec As Integer) As Object
+    Dim t As Single: t = Timer
+    Dim el As Object
+
+    Do
+        On Error Resume Next
+        Set el = doc.getElementById(elemID)
+        On Error GoTo 0
+
+        If Not el Is Nothing Then Exit Do
+        If Timer - t > sec Then Exit Do
+        DoEvents
+    Loop
+
+    Set WaitForElement = el
+End Function
+
+Sub WaitReady(ie As Object)
+    Do While ie.Busy Or ie.readyState <> 4
+        DoEvents
+    Loop
+End Sub
